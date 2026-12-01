@@ -310,6 +310,9 @@ func unwrapGen2SignatureRecordArray(signature []byte) ([]byte, error) {
 	if len(signature) < headerSize {
 		return nil, fmt.Errorf("signature RecordArray header is truncated: %d bytes", len(signature))
 	}
+	if signature[0] != 0x08 {
+		return nil, fmt.Errorf("expected signature RecordArray type 0x08, got 0x%02x", signature[0])
+	}
 	recordSize := int(binary.BigEndian.Uint16(signature[1:3]))
 	recordCount := int(binary.BigEndian.Uint16(signature[3:5]))
 	if recordCount != 1 {
