@@ -310,8 +310,10 @@ func unwrapGen2SignatureRecordArray(signature []byte) ([]byte, error) {
 	if len(signature) < headerSize {
 		return nil, fmt.Errorf("signature RecordArray header is truncated: %d bytes", len(signature))
 	}
-	if signature[0] != 0x08 {
-		return nil, fmt.Errorf("expected signature RecordArray type 0x08, got 0x%02x", signature[0])
+	// The VU signature transfer uses RecordArray type 0x08, while
+	// Technical Data Gen2 V2 encodes its signature as type 0x07.
+	if signature[0] != 0x07 && signature[0] != 0x08 {
+		return nil, fmt.Errorf("expected signature RecordArray type 0x07 or 0x08, got 0x%02x", signature[0])
 	}
 	recordSize := int(binary.BigEndian.Uint16(signature[1:3]))
 	recordCount := int(binary.BigEndian.Uint16(signature[3:5]))
