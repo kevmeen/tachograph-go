@@ -199,7 +199,7 @@ func (opts MarshalOptions) MarshalTechnicalDataGen2V2(td *vuv1.TechnicalDataGen2
 	if sig := td.GetSignature(); len(sig) > 0 {
 		result = append(result, sig...)
 	} else {
-		result = appendRecordArrayHeader(result, 0x08, 0, 0)
+		result = appendRecordArrayHeader(result, 0x07, 0, 0)
 	}
 	return result, nil
 }
