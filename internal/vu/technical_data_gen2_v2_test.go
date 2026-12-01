@@ -77,7 +77,7 @@ func TestSizeOfTechnicalDataGen2V2SkipsAdditionalRecordArrays(t *testing.T) {
 	// Additional 9 x 87-byte array reported in real Gen2 V2 vehicle-unit files.
 	appendArray(0x1f, 87, 9)
 	// The actual signature is a separate 64-byte record in a RecordArray.
-	appendArray(0x08, 64, 1)
+	appendArray(0x07, 64, 1)
 
 	totalSize, signatureSize, err := sizeOfTechnicalDataGen2V2(value)
 	if err != nil {
