@@ -114,15 +114,30 @@ func sizeOfTechnicalDataGen2V1(data []byte) (totalSize, signatureSize int, err e
 	}
 	offset += size
 
-	// SignatureRecordArray (last)
-	size, sizeErr = sizeOfRecordArray(data, offset)
-	if sizeErr != nil {
-		return 0, 0, fmt.Errorf("SignatureRecordArray: %w", sizeErr)
+	// Gen2 V2 devices may include additional RecordArrays before the
+	// signature. Walk complete arrays until the SignatureRecordArray (0x08)
+	// is reached instead of assuming the next array is the signature.
+	for {
+		if len(data)-offset < 5 {
+			return 0, 0, fmt.Errorf("SignatureRecordArray: missing or truncated header at offset %d", offset)
+		}
+		recordType := data[offset]
+		size, sizeErr = sizeOfRecordArray(data, offset)
+		if sizeErr != nil {
+			return 0, 0, fmt.Errorf("RecordArray at offset %d: %w", offset, sizeErr)
+		}
+		if size > len(data)-offset {
+			return 0, 0, fmt.Errorf("RecordArray at offset %d exceeds remaining data: need %d, have %d", offset, size, len(data)-offset)
+		}
+		if recordType == 0x08 {
+			signatureSizeGen2 := size
+			offset += size
+			return offset, signatureSizeGen2, nil
+		}
+		// Preserve but do not interpret additional RecordArrays introduced by
+		// newer Gen2 V2 equipment. They remain part of the signed data.
+		offset += size
 	}
-	signatureSizeGen2 := size
-	offset += size
-
-	return offset, signatureSizeGen2, nil
 }
 
 // sizeOfTechnicalDataGen2V2 calculates size by parsing all Gen2 V2 RecordArrays.
