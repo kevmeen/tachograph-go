@@ -157,20 +157,9 @@ func sizeOfTechnicalDataGen2V2(data []byte) (totalSize, signatureSize int, err e
 	}
 	offset += size
 
-	// VuITSConsentRecordArray (Gen2 V2+)
-	size, sizeErr = sizeOfRecordArray(data, offset)
-	if sizeErr != nil {
-		return 0, 0, fmt.Errorf("VuITSConsentRecordArray: %w", sizeErr)
-	}
-	offset += size
-
-	// VuPowerSupplyInterruptionRecordArray (Gen2 V2+)
-	size, sizeErr = sizeOfRecordArray(data, offset)
-	if sizeErr != nil {
-		return 0, 0, fmt.Errorf("VuPowerSupplyInterruptionRecordArray: %w", sizeErr)
-	}
-	offset += size
-
+	// Gen2 V2 optional arrays (ITS consent and power-supply interruption)
+	// may be absent. Continue scanning by record type rather than consuming
+	// the next array positionally.
 	// Gen2 V2 devices may include additional RecordArrays before the
 	// signature. Walk complete arrays until the SignatureRecordArray (0x07)
 	// is reached instead of assuming the next array is the signature.
