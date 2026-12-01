@@ -58,3 +58,35 @@ func TestTechnicalData_Gen2V2(t *testing.T) {
 		})
 	}
 }
+
+
+// TestSizeOfTechnicalDataGen2V2SkipsAdditionalRecordArrays verifies that
+// additional well-formed arrays are included in the signed data and are not
+// mistaken for the trailing ECDSA signature RecordArray.
+func TestSizeOfTechnicalDataGen2V2SkipsAdditionalRecordArrays(t *testing.T) {
+	var value []byte
+	appendArray := func(recordType byte, recordSize, count uint16) {
+		value = append(value, recordType, byte(recordSize>>8), byte(recordSize), byte(count>>8), byte(count))
+		value = append(value, make([]byte, int(recordSize)*int(count))...)
+	}
+
+	// Six arrays defined by the current Gen2 V2 model.
+	for _, recordType := range []byte{0x01, 0x02, 0x03, 0x04, 0x05, 0x06} {
+		appendArray(recordType, 0, 0)
+	}
+	// Additional 9 x 87-byte array reported in real Gen2 V2 vehicle-unit files.
+	appendArray(0x1f, 87, 9)
+	// The actual signature is a separate 64-byte record in a RecordArray.
+	appendArray(0x08, 64, 1)
+
+	totalSize, signatureSize, err := sizeOfTechnicalDataGen2V2(value)
+	if err != nil {
+		t.Fatalf("sizeOfTechnicalDataGen2V2 returned error: %v", err)
+	}
+	if totalSize != len(value) {
+		t.Fatalf("total size = %d, want %d", totalSize, len(value))
+	}
+	if signatureSize != 69 {
+		t.Fatalf("signature size = %d, want 69", signatureSize)
+	}
+}
