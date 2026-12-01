@@ -27,6 +27,20 @@ func TestUnwrapGen2SignatureRecordArray(t *testing.T) {
 	}
 }
 
+func TestUnwrapTechnicalDataGen2V2SignatureRecordArray(t *testing.T) {
+	signature := make([]byte, 5+64)
+	signature[0] = 0x07
+	binary.BigEndian.PutUint16(signature[1:3], 64)
+	binary.BigEndian.PutUint16(signature[3:5], 1)
+	got, err := unwrapGen2SignatureRecordArray(signature)
+	if err != nil {
+		t.Fatalf("Technical Data Gen2 V2 signature array was rejected: %v", err)
+	}
+	if len(got) != 64 {
+		t.Fatalf("signature length = %d, want 64", len(got))
+	}
+}
+
 func TestUnwrapGen2SignatureRecordArrayRejectsInvalidHeaders(t *testing.T) {
 	tests := []struct {
 		name string
