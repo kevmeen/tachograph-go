@@ -172,7 +172,7 @@ func sizeOfTechnicalDataGen2V2(data []byte) (totalSize, signatureSize int, err e
 	offset += size
 
 	// Gen2 V2 devices may include additional RecordArrays before the
-	// signature. Walk complete arrays until the SignatureRecordArray (0x08)
+	// signature. Walk complete arrays until the SignatureRecordArray (0x07)
 	// is reached instead of assuming the next array is the signature.
 	for {
 		if len(data)-offset < 5 {
@@ -186,7 +186,7 @@ func sizeOfTechnicalDataGen2V2(data []byte) (totalSize, signatureSize int, err e
 		if size > len(data)-offset {
 			return 0, 0, fmt.Errorf("RecordArray at offset %d exceeds remaining data: need %d, have %d", offset, size, len(data)-offset)
 		}
-		if recordType == 0x08 {
+		if recordType == 0x07 {
 			signatureSizeGen2 := size
 			offset += size
 			return offset, signatureSizeGen2, nil
