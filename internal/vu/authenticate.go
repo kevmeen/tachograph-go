@@ -276,14 +276,78 @@ func (opts AuthenticateOptions) verifyGen2DataSignature(record *vuv1.RawVehicleU
 		return fmt.Errorf("no signature present in Gen2 record")
 	}
 
-	// For Gen2, the signature is over all the data in the transfer
-	// The signature format is plain ECDSA (R || S)
+	// Gen2 signatures are encoded as a SignatureRecordArray. Pass only
+	// the record payload (plain ECDSA R || S) to the cryptographic verifier.
+	signature, err = unwrapGen2SignatureRecordArray(signature)
+	if err != nil {
+		auth.SetStatus(securityv1.Authentication_DATA_SIGNATURE_INVALID)
+		return fmt.Errorf("invalid Gen2 signature RecordArray: %w", err)
+	}
+
+	// For Gen2 Overview records, the signed region begins after the two
+	// embedded certificate RecordArrays (MSCA followed by VU certificate).
+	if record.GetType() == vuv1.TransferType_OVERVIEW_GEN2_V1 ||
+		record.GetType() == vuv1.TransferType_OVERVIEW_GEN2_V2 {
+		data, err = gen2OverviewSignedData(data)
+		if err != nil {
+			auth.SetStatus(securityv1.Authentication_DATA_SIGNATURE_INVALID)
+			return fmt.Errorf("invalid Gen2 Overview signed-data boundary: %w", err)
+		}
+	}
+
 	if err := security.VerifyEccDataSignature(data, signature, vuCert); err != nil {
 		auth.SetStatus(securityv1.Authentication_DATA_SIGNATURE_INVALID)
 		return fmt.Errorf("data signature verification failed: %w", err)
 	}
 
 	return nil
+}
+
+// unwrapGen2SignatureRecordArray validates and removes the five-byte RecordArray
+// header used to encode Gen2 ECDSA signatures.
+func unwrapGen2SignatureRecordArray(signature []byte) ([]byte, error) {
+	const headerSize = 5
+	if len(signature) < headerSize {
+		return nil, fmt.Errorf("signature RecordArray header is truncated: %d bytes", len(signature))
+	}
+	recordSize := int(binary.BigEndian.Uint16(signature[1:3]))
+	recordCount := int(binary.BigEndian.Uint16(signature[3:5]))
+	if recordCount != 1 {
+		return nil, fmt.Errorf("expected one signature record, got %d", recordCount)
+	}
+	if headerSize+recordSize != len(signature) {
+		return nil, fmt.Errorf("signature RecordArray length mismatch: header declares %d bytes, got %d", headerSize+recordSize, len(signature))
+	}
+	if recordSize == 0 {
+		return nil, fmt.Errorf("signature RecordArray contains an empty signature")
+	}
+	return signature[headerSize:], nil
+}
+
+// gen2OverviewSignedData returns the portion of a Gen2 Overview covered by its
+// signature. The two leading certificate RecordArrays are excluded.
+func gen2OverviewSignedData(data []byte) ([]byte, error) {
+	const headerSize = 5
+	offset := 0
+	for _, name := range []string{"MSCA certificate", "VU certificate"} {
+		if len(data)-offset < headerSize {
+			return nil, fmt.Errorf("truncated %s RecordArray header", name)
+		}
+		recordSize := int(binary.BigEndian.Uint16(data[offset+1 : offset+3]))
+		recordCount := int(binary.BigEndian.Uint16(data[offset+3 : offset+5]))
+		if recordCount != 1 {
+			return nil, fmt.Errorf("expected one %s, got %d", name, recordCount)
+		}
+		arraySize := headerSize + recordSize
+		if arraySize > len(data)-offset {
+			return nil, fmt.Errorf("%s RecordArray exceeds Overview data", name)
+		}
+		offset += arraySize
+	}
+	if offset >= len(data) {
+		return nil, fmt.Errorf("Overview contains no signed data after certificates")
+	}
+	return data[offset:], nil
 }
 
 // findOverviewRecord finds the first Gen1 Overview record in the file.
