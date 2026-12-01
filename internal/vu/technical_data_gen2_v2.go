@@ -98,6 +98,23 @@ func unmarshalTechnicalDataGen2V2(value []byte) (*vuv1.TechnicalDataGen2V2, erro
 	td.SetPowerSupplyInterruptions(powerInterruptions)
 	offset += bytesRead
 
+	// Consume any additional Gen2 V2 RecordArrays not represented in the
+	// current protobuf model. Their bytes remain preserved in RawData and are
+	// included in the signed region; do not mistake them for the signature.
+	for offset < len(data) {
+		if len(data)-offset < 5 {
+			return nil, fmt.Errorf("truncated additional RecordArray header at offset %d", offset)
+		}
+		extraSize, err := sizeOfRecordArray(data, offset)
+		if err != nil {
+			return nil, fmt.Errorf("additional RecordArray at offset %d: %w", offset, err)
+		}
+		if extraSize <= 0 || extraSize > len(data)-offset {
+			return nil, fmt.Errorf("additional RecordArray at offset %d has invalid size %d", offset, extraSize)
+		}
+		offset += extraSize
+	}
+
 	td.SetSignature(signature)
 
 	if offset != len(data) {
