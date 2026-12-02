@@ -161,8 +161,8 @@ func sizeOfTechnicalDataGen2V2(data []byte) (totalSize, signatureSize int, err e
 	// may be absent. Continue scanning by record type rather than consuming
 	// the next array positionally.
 	// Gen2 V2 devices may include additional RecordArrays before the
-	// signature. Walk complete arrays until the SignatureRecordArray (0x07)
-	// is reached instead of assuming the next array is the signature.
+	// signature. Walk complete arrays until the SignatureRecordArray (0x07 or
+	// 0x08) is reached instead of assuming the next array is the signature.
 	for {
 		if len(data)-offset < 5 {
 			return 0, 0, fmt.Errorf("SignatureRecordArray: missing or truncated header at offset %d", offset)
@@ -175,7 +175,12 @@ func sizeOfTechnicalDataGen2V2(data []byte) (totalSize, signatureSize int, err e
 		if size > len(data)-offset {
 			return 0, 0, fmt.Errorf("RecordArray at offset %d exceeds remaining data: need %d, have %d", offset, size, len(data)-offset)
 		}
-		if recordType == 0x07 {
+		// A VU writes the signature as RecordArray type 0x07 or 0x08, and it is
+		// always the last element of the transfer value: it covers everything
+		// recorded before it. Match either type, but only when the array ends
+		// the value, so an array of signature type in the middle of the data is
+		// still treated as data rather than silently truncating the payload.
+		if (recordType == 0x07 || recordType == 0x08) && size == len(data)-offset {
 			signatureSizeGen2 := size
 			offset += size
 			return offset, signatureSizeGen2, nil
