@@ -82,21 +82,41 @@ func unmarshalTechnicalDataGen2V2(value []byte) (*vuv1.TechnicalDataGen2V2, erro
 	td.SetCalibrationRecords(calRecords)
 	offset += bytesRead
 
-	// VuITSConsentRecordArray
-	itsConsents, bytesRead, err := parseItsConsentRecordArrayGen2V2(data, offset)
-	if err != nil {
-		return nil, fmt.Errorf("parse VuITSConsentRecordArray: %w", err)
+	// Gen2 V2 equipment can omit optional arrays or include additional
+	// RecordArrays. Identify the known optional arrays by record type rather
+	// than assuming fixed positions, and preserve unknown arrays in RawData.
+	for offset < len(data) {
+		if len(data)-offset < 5 {
+			return nil, fmt.Errorf("truncated Technical Data RecordArray header at offset %d", offset)
+		}
+		recordType := data[offset]
+		switch recordType {
+		case 0x05: // VuITSConsentRecordArray
+			itsConsents, bytesRead, err := parseItsConsentRecordArrayGen2V2(data, offset)
+			if err != nil {
+				return nil, fmt.Errorf("parse VuITSConsentRecordArray: %w", err)
+			}
+			td.SetItsConsentRecords(itsConsents)
+			offset += bytesRead
+		case 0x06: // VuPowerSupplyInterruptionRecordArray
+			powerInterruptions, bytesRead, err := parsePowerSupplyInterruptionRecordArrayGen2V2(data, offset)
+			if err != nil {
+				return nil, fmt.Errorf("parse VuPowerSupplyInterruptionRecordArray: %w", err)
+			}
+			td.SetPowerSupplyInterruptions(powerInterruptions)
+			offset += bytesRead
+		default:
+			// Unknown but well-formed arrays are retained byte-for-byte in RawData.
+			extraSize, err := sizeOfRecordArray(data, offset)
+			if err != nil {
+				return nil, fmt.Errorf("additional RecordArray at offset %d: %w", offset, err)
+			}
+			if extraSize <= 0 || extraSize > len(data)-offset {
+				return nil, fmt.Errorf("additional RecordArray at offset %d has invalid size %d", offset, extraSize)
+			}
+			offset += extraSize
+		}
 	}
-	td.SetItsConsentRecords(itsConsents)
-	offset += bytesRead
-
-	// VuPowerSupplyInterruptionRecordArray
-	powerInterruptions, bytesRead, err := parsePowerSupplyInterruptionRecordArrayGen2V2(data, offset)
-	if err != nil {
-		return nil, fmt.Errorf("parse VuPowerSupplyInterruptionRecordArray: %w", err)
-	}
-	td.SetPowerSupplyInterruptions(powerInterruptions)
-	offset += bytesRead
 
 	td.SetSignature(signature)
 

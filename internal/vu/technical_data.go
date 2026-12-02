@@ -157,29 +157,38 @@ func sizeOfTechnicalDataGen2V2(data []byte) (totalSize, signatureSize int, err e
 	}
 	offset += size
 
-	// VuITSConsentRecordArray (Gen2 V2+)
-	size, sizeErr = sizeOfRecordArray(data, offset)
-	if sizeErr != nil {
-		return 0, 0, fmt.Errorf("VuITSConsentRecordArray: %w", sizeErr)
+	// Gen2 V2 optional arrays (ITS consent and power-supply interruption)
+	// may be absent. Continue scanning by record type rather than consuming
+	// the next array positionally.
+	// Gen2 V2 devices may include additional RecordArrays before the
+	// signature. Walk complete arrays until the SignatureRecordArray (0x07 or
+	// 0x08) is reached instead of assuming the next array is the signature.
+	for {
+		if len(data)-offset < 5 {
+			return 0, 0, fmt.Errorf("SignatureRecordArray: missing or truncated header at offset %d", offset)
+		}
+		recordType := data[offset]
+		size, sizeErr = sizeOfRecordArray(data, offset)
+		if sizeErr != nil {
+			return 0, 0, fmt.Errorf("RecordArray at offset %d: %w", offset, sizeErr)
+		}
+		if size > len(data)-offset {
+			return 0, 0, fmt.Errorf("RecordArray at offset %d exceeds remaining data: need %d, have %d", offset, size, len(data)-offset)
+		}
+		// A VU writes the signature as RecordArray type 0x07 or 0x08, and it is
+		// always the last element of the transfer value: it covers everything
+		// recorded before it. Match either type, but only when the array ends
+		// the value, so an array of signature type in the middle of the data is
+		// still treated as data rather than silently truncating the payload.
+		if (recordType == 0x07 || recordType == 0x08) && size == len(data)-offset {
+			signatureSizeGen2 := size
+			offset += size
+			return offset, signatureSizeGen2, nil
+		}
+		// Preserve but do not interpret additional RecordArrays introduced by
+		// newer Gen2 V2 equipment. They remain part of the signed data.
+		offset += size
 	}
-	offset += size
-
-	// VuPowerSupplyInterruptionRecordArray (Gen2 V2+)
-	size, sizeErr = sizeOfRecordArray(data, offset)
-	if sizeErr != nil {
-		return 0, 0, fmt.Errorf("VuPowerSupplyInterruptionRecordArray: %w", sizeErr)
-	}
-	offset += size
-
-	// SignatureRecordArray (last)
-	size, sizeErr = sizeOfRecordArray(data, offset)
-	if sizeErr != nil {
-		return 0, 0, fmt.Errorf("SignatureRecordArray: %w", sizeErr)
-	}
-	signatureSizeGen2 := size
-	offset += size
-
-	return offset, signatureSizeGen2, nil
 }
 
 // AppendVuTechnicalData appends VU technical data to a buffer.
